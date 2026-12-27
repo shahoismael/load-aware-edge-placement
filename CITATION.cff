@@ -9,6 +9,7 @@ abstract: >-
   Demand".
 type: software
 version: 1.0.0
+doi: 10.5281/zenodo.25698558
 date-released: "2026-12-28"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/shahoismael/load-aware-edge-placement"

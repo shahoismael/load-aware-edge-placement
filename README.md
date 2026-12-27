@@ -1,5 +1,7 @@
 # Load awareness, not severity, protects urgent tasks
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25698558.svg)](https://doi.org/10.5281/zenodo.25698558)
+[![Zenodo archive](https://img.shields.io/badge/Zenodo-archive-1682D4.svg)](https://zenodo.org/records/25698558)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Data: CC BY 4.0](https://img.shields.io/badge/Data-CC%20BY%204.0-lightgrey.svg)](LICENSE-DATA.md)
 [![Hugging Face dataset](https://img.shields.io/badge/Hugging%20Face-dataset-yellow)](https://huggingface.co/datasets/shahoismael/load-aware-edge-placement)
@@ -100,7 +102,10 @@ Names of the rules in code and data:
 
 ## Citation
 
-See [CITATION.cff](CITATION.cff), or use "Cite this repository" on GitHub.
+Hassen, S. I. (2026) load-aware-edge-placement: code and data for placement of urgent tasks in the
+edge-cloud continuum (v1.0.0). Zenodo. https://doi.org/10.5281/zenodo.25698558
+
+The same entry is in [CITATION.cff](CITATION.cff).
 
 ## Author
 
