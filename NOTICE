@@ -1,0 +1,18 @@
+load-aware-edge-placement
+Copyright (C) 2026 Shaho Ismael Hassen
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later version.
+See LICENSE for the full text.
+
+The classes in simulator/ extend EISim, and the files in simulator/settings/ are
+adapted from its examples:
+
+  EISim, Henna Kokkonen, Susanna Pirttikangas and Lauri Loven, University of Oulu
+  https://github.com/hennas/EISim, GPL-3.0
+
+EISim is built on:
+
+  PureEdgeSim, Charafeddine Mechalikh, Hajer Taktak and Faouzi Moussa
+  https://github.com/CharafeddineMechalikh/PureEdgeSim

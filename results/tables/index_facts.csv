@@ -1,0 +1,32 @@
+quantity,value
+"Italy, scored hours",7551.0
+"Italy, lowest correlation between sub-indices",0.84904
+"Italy, highest correlation between sub-indices",0.93321
+"Italy, mean of the largest sub-index",0.57973
+"Italy, trend of raw CO(GT) (Spearman)",0.01278
+"Italy, trend of sub-index CO(GT) (Spearman)",0.01115
+"Italy, trend of raw NOx(GT) (Spearman)",0.46104
+"Italy, trend of sub-index NOx(GT) (Spearman)",0.00383
+"Italy, trend of raw NO2(GT) (Spearman)",0.35374
+"Italy, trend of sub-index NO2(GT) (Spearman)",0.00849
+"Italy, trend of raw C6H6(GT) (Spearman)",-0.09715
+"Italy, trend of sub-index C6H6(GT) (Spearman)",-0.01404
+"Italy, hours above the NO2 limit",386.0
+"Italy, AUC",0.91946
+"Italy, whole-number threshold with the largest Youden J",78.0
+"Italy, detection rate at 78, %",89.89637
+"Italy, false positive rate at 78, %",19.35214
+"Italy, lowest severity above the limit",35.30686
+"Italy, share of Low, %",53.52933
+"Italy, share of Medium, %",23.50682
+"Italy, share of High, %",22.96385
+"Beijing, scored station-hours",412328.0
+"Beijing, share of Low, %",48.53005
+"Beijing, share of Medium, %",26.21457
+"Beijing, share of High, %",25.25538
+"Beijing, mean AUC",0.70001
+"Beijing, lowest AUC",0.69198
+"Beijing, highest AUC",0.71495
+"Beijing, mean correlation between stations",0.75676
+"Beijing, lowest correlation between stations",0.63533
+"Beijing, highest correlation between stations",0.92458

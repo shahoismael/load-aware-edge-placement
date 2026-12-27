@@ -1,0 +1,27 @@
+{
+  "title": "load-aware-edge-placement: code and data for placement of urgent tasks in the edge-cloud continuum",
+  "description": "<p>Severity index, correlated demand model, six placement rules for the EISim simulator, outcome counts of 528 configurations, and the scripts that build every results table and figure of the paper <em>Load Awareness, Not Severity, Protects Urgent Tasks: Placement in the Edge–Cloud Continuum Under Correlated Demand</em>.</p><p>Code: GPL-3.0-or-later. Data, tables and figures: CC BY 4.0.</p>",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "GPL-3.0-or-later",
+  "creators": [
+    {
+      "name": "Hassen, Shaho Ismael",
+      "affiliation": "Salahaddin University-Erbil",
+      "orcid": "0000-0002-6403-7748"
+    }
+  ],
+  "keywords": [
+    "edge-cloud continuum",
+    "task placement",
+    "load-aware scheduling",
+    "severity",
+    "correlated demand",
+    "air quality monitoring"
+  ],
+  "related_identifiers": [
+    {"identifier": "10.24432/C59K5F", "relation": "isDerivedFrom", "resource_type": "dataset"},
+    {"identifier": "10.24432/C5RK5G", "relation": "isDerivedFrom", "resource_type": "dataset"},
+    {"identifier": "10.48550/arXiv.2311.01224", "relation": "references", "resource_type": "publication-article"}
+  ]
+}

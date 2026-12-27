@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<applications>
+	<!-- One application per severity class. The class of each task comes from the
+	     severity stream of its device (MultiStreamSeverityTaskGenerator), so
+	     poissonRate and usagePercentage are read by EISim but not used. -->
+
+	<application name="App_Low">
+		<!-- Type for the application, one per severity class. -->
+		<type>App_Low</type>
+		<!-- Not used, see above. -->
+		<poissonRate>0.0167</poissonRate>
+		<!-- Percentage of devices that have this application type. -->
+		<usagePercentage>34</usagePercentage>
+		<!-- Deadline for each task in seconds. -->
+		<latency>0.5</latency>
+		<containerSizeMin>0</containerSizeMin> <!-- in kB -->
+		<containerSizeMax>0</containerSizeMax> <!-- in kB -->
+		<requestSizeMin>100</requestSizeMin> <!-- in kB -->
+		<requestSizeMax>1000</requestSizeMax> <!-- in kB -->
+		<resultRatioMin>0.2</resultRatioMin>
+		<resultRatioMax>0.8</resultRatioMax>
+		<!-- Logistic regression. Mean of an exponential distribution. -->
+		<taskLength>4</taskLength> <!-- in Million Instructions (MIs) -->
+	</application>
+
+	<application name="App_Medium">
+		<type>App_Medium</type>
+		<poissonRate>0.0167</poissonRate>
+		<usagePercentage>33</usagePercentage>
+		<latency>1.0</latency>
+		<containerSizeMin>0</containerSizeMin>
+		<containerSizeMax>0</containerSizeMax>
+		<requestSizeMin>100</requestSizeMin>
+		<requestSizeMax>1000</requestSizeMax>
+		<resultRatioMin>0.2</resultRatioMin>
+		<resultRatioMax>0.8</resultRatioMax>
+		<!-- Network with 64 and 32 units. Mean of an exponential distribution. -->
+		<taskLength>4000</taskLength> <!-- in Million Instructions (MIs) -->
+	</application>
+
+	<application name="App_High">
+		<type>App_High</type>
+		<poissonRate>0.0167</poissonRate>
+		<usagePercentage>33</usagePercentage>
+		<latency>2.0</latency>
+		<containerSizeMin>0</containerSizeMin>
+		<containerSizeMax>0</containerSizeMax>
+		<requestSizeMin>100</requestSizeMin>
+		<requestSizeMax>1000</requestSizeMax>
+		<resultRatioMin>0.2</resultRatioMin>
+		<resultRatioMax>0.8</resultRatioMax>
+		<!-- Same network as App_Medium. -->
+		<taskLength>4000</taskLength> <!-- in Million Instructions (MIs) -->
+	</application>
+</applications>
