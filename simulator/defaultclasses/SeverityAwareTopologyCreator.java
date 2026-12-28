@@ -1,7 +1,12 @@
 package com.github.hennas.eisim.defaultclasses;
 
+import java.util.List;
+
+import org.jgrapht.graph.GraphWalk;
+
 import com.github.hennas.eisim.core.datacentersmanager.ComputingNode;
 import com.github.hennas.eisim.core.datacentersmanager.ComputingNodesGenerator;
+import com.github.hennas.eisim.core.network.NetworkLink;
 import com.github.hennas.eisim.core.network.NetworkLink.NetworkLinkTypes;
 import com.github.hennas.eisim.core.network.NetworkLinkWanDown;
 import com.github.hennas.eisim.core.network.NetworkLinkWanUp;
@@ -25,6 +30,16 @@ public class SeverityAwareTopologyCreator extends EisimTopologyCreator {
 
     @Override
     public void generateTopologyGraph() {
+        // Link edge data centers together (as defined in edge_datacenters.xml).
+        generateTopologyFromXmlFile();
+
+        // Paths between edge nodes never pass through a device, so they are computed
+        // before the devices are added. The result is the same and much faster.
+        boolean fullGraph = Boolean.getBoolean("checkpaths");
+        if (!fullGraph) {
+            infrastructureTopology.savePathsToMap(computingNodesGenerator.getEdgeOnlyList());
+        }
+
         // Connect all Mist devices to the Cloud via WAN, following the same
         // approach as DefaultTopologyCreator.createWanLink().
         ComputingNode wanNode = createWanLink();
@@ -32,8 +47,15 @@ public class SeverityAwareTopologyCreator extends EisimTopologyCreator {
             connect(computingNodesGenerator.getMistOnlyList().get(i), wanNode, NetworkLinkTypes.WAN);
         }
 
-        // Link edge data centers together (as defined in edge_datacenters.xml).
-        generateTopologyFromXmlFile();
+        // The shortest path between a device and the cloud is device, router, cloud. It is
+        // stored here, so that it is not searched for in the full graph during the run.
+        if (!fullGraph) {
+            ComputingNode cloud = computingNodesGenerator.getCloudOnlyList().get(0);
+            for (ComputingNode device : computingNodesGenerator.getMistOnlyList()) {
+                storePath(device, wanNode, cloud);
+                storePath(cloud, wanNode, device);
+            }
+        }
 
         // Connect "dc1" (the first edge datacenter) to the Cloud via WAN, so
         // the Cloud tier is reachable from the rest of the topology.
@@ -62,7 +84,17 @@ public class SeverityAwareTopologyCreator extends EisimTopologyCreator {
                             device, closestDC, simulationManager, NetworkLinkTypes.LAN));
         }
 
-        infrastructureTopology.savePathsToMap(
-                simulationManager.getDataCentersManager().getComputingNodesGenerator().getEdgeAndCloudList());
+        if (fullGraph) {
+            infrastructureTopology.savePathsToMap(
+                    simulationManager.getDataCentersManager().getComputingNodesGenerator().getEdgeAndCloudList());
+        }
+    }
+
+    private void storePath(ComputingNode from, ComputingNode via, ComputingNode to) {
+        var graph = infrastructureTopology.getGraph();
+        NetworkLink first = graph.getEdge(from, via);
+        NetworkLink second = graph.getEdge(via, to);
+        infrastructureTopology.getPathsMap().put(infrastructureTopology.getUniqueId(from.getId(), to.getId()),
+                new GraphWalk<>(graph, from, to, List.of(first, second), first.getLatency() + second.getLatency()));
     }
 }

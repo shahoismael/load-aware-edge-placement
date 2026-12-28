@@ -31,6 +31,9 @@ public class MultiStreamSeverityTaskGenerator extends TaskGenerator {
     protected static final String TYPE_MEDIUM = "App_Medium";
     protected static final String TYPE_HIGH = "App_High";
 
+    protected static final boolean CONSTANT_LENGTH =
+        "constant".equals(System.getProperty("length", "exponential"));
+
     protected Random random;
     protected int id = 0;
 
@@ -126,6 +129,7 @@ public class MultiStreamSeverityTaskGenerator extends TaskGenerator {
         var a = SimulationParameters.applicationList.get(app);
         long avgLength = a.getTaskLength();
         long taskLength = (long) ((-avgLength) * Math.log(1 - random.nextDouble()));
+        if (CONSTANT_LENGTH) taskLength = avgLength;
         long minReq = a.getRequestSizeMin(), maxReq = a.getRequestSizeMax();
         long requestSize = minReq < maxReq ? random.nextLong(minReq, maxReq + 1) : maxReq;
         long minC = a.getContainerSizeMin(), maxC = a.getContainerSizeMax();

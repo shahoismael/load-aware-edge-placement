@@ -2,39 +2,39 @@
 
 | File | Content |
 |---|---|
-| `outcome_counts.csv` | Outcome of all 528 configurations, 6,336 rows |
+| `outcome_counts.csv` | Outcome of all 672 runs, one row per run, class and tier |
 | `windows/window_repNN.csv` | Severity of the 12 Beijing stations in window NN, 60 hourly records |
 | `windows/device_tiers_repNN.csv` | Class of the 1,000 device streams in window NN |
 | `windows/windows.csv` | Start, share of each class and realised correlation of every window |
-| `traces/window_12stations.csv` | The additional window of the correlation experiment |
-| `traces/device_tiers_rhoR_dD.csv` | Class of the 1,000 streams at target correlation R, draw D |
-| `traces/device_severity_rhoR_dD.csv` | Severity of the same streams |
+| `correlation/WINDOW_rhoRRR_dD.csv` | Class of the 1,000 streams at target correlation RRR/100, draw D |
+| `correlation/window_near.csv` | Station severities of the window near cloud capacity |
+| `correlation/correlation.csv` | Realised correlation and High load of these workloads |
 | `index/beijing_severity.csv.gz` | Severity index and limit exceedance for every station-hour |
+
+Windows are numbered from 0 here and from 1 in the paper. The windows below and above cloud capacity in
+the correlation experiment are windows 4 and 9.
 
 ## outcome_counts.csv
 
-One row per configuration, device count and severity class.
-
 | Column | Meaning |
 |---|---|
-| `stage` | B1 primary, B2 cloud capacity, B3 uniform deadline, B4 unbounded escalation, B5 correlation, C bounded recourse and deadline budget |
-| `configuration` | Unique name of the configuration |
-| `rule` | Placement rule, named as in the main README |
-| `replicate` | Window 0 to 11, or draw 0 to 2 in stage B5 |
-| `edge_mips` | Clock of the edge cores. 5,000 is r = 0.25 and 20,000 is r = 1.00 |
-| `cloud_fraction` | Share of the 200 cloud cores in use |
+| `stage` | P primary, U equal deadlines, K cloud capacity, R correlation, L constant lengths, T old load readings, S few helping devices, B budget of yielding, F faster edge, D fewer devices |
+| `configuration` | Unique name of the run |
+| `rule` | Placement rule, see `simulator/defaultclasses/PlacementRules.java`. `high-first` is `load-aware` with High-first queues |
+| `workload`, `seed` | Workload file and simulator seed |
+| `devices`, `edge_mips`, `cloud_cores` | Number of devices, clock of the edge cores, cores of the cloud |
 | `uniform_deadline` | 1 if every class has a deadline of 1.0 s |
-| `escalation` | `on` for unbounded escalation. Only the severity-pinned rule reads it |
-| `budget` | Deadline budget of Medium and Low. Only the severity-priority rule reads it |
-| `workload` | Workload file of the run |
-| `devices` | 1,000, 2,000, 3,000 or 4,000 |
-| `class` | Low, Medium or High |
-| `generated` | Tasks created |
-| `returned` | Tasks that were placed and came back. `generated - returned` tasks had no feasible node |
-| `succeeded` | Tasks finished within their deadline |
-| `mist`, `edge`, `cloud` | Where the returned tasks ran |
+| `budget` | Share of the deadline that Low tasks may use. Only `yield` reads it |
+| `refresh_s` | Time for which one load reading is reused |
+| `share` | Share of the devices that run tasks of others |
+| `length` | Exponential or constant task lengths |
+| `class`, `generated` | Severity class and the number of its tasks created |
+| `tier`, `returned` | Where the tasks ran and how many came back |
+| `in_time`, `within_10s`, `within_60s`, `within_300s` | Tasks that returned within their deadline, 10, 60 and 300 s |
+| `delay_s`, `network_s`, `wait_s` | Sums over the returned tasks |
+| `network_estimate_s`, `wait_estimate_s` | Sums of the estimates made when the tasks were placed |
 
-Completion in the paper is `succeeded / generated`.
+Completion in the paper is `in_time / generated`, summed over the tiers.
 
 ## Sources
 

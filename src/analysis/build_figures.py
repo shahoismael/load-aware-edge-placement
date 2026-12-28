@@ -1,9 +1,7 @@
-"""The six figures of the paper, from data/. Output: figures/Figure_N.eps and .png.
+"""The six figures of the paper. Output: figures/Figure_N.eps and .png at final width.
 
   python src/analysis/build_figures.py
 
-
-Drawn at final width: 178 mm (double column) or 85 mm (single column).
 Fonts: Arial, or Liberation Sans where Arial is missing.
 """
 import csv
@@ -18,11 +16,12 @@ import numpy as np
 import pandas as pd
 from matplotlib.patches import FancyBboxPatch
 
-import resultlib as R
-sys.path.insert(0, os.path.join(R.ROOT, "src", "demand"))
-import build_device_traces as D
+import counts as L
+import paired as T
+sys.path.insert(0, os.path.join(L.H, "src", "demand"))
+import build_device_traces as B
 
-OUT = R.FIGURES
+OUT = os.path.join(L.H, "figures")
 MM = 1 / 25.4
 DOUBLE, SINGLE = 178 * MM, 85 * MM
 mpl.rcParams.update({
@@ -32,11 +31,6 @@ mpl.rcParams.update({
     "legend.fontsize": 7.5, "axes.linewidth": 0.7, "lines.linewidth": 1.2, "lines.markersize": 4.5,
     "axes.spines.top": False, "axes.spines.right": False, "legend.frameon": False,
     "ps.fonttype": 42, "axes.unicode_minus": True})
-C = {"severity": ("#D55E00", "o", "-"), "offline": ("#666666", "x", ":"), "bounded": ("#CC79A7", "D", "-."),
-     "escalation": ("#000000", "v", "--"), "priority": ("#0072B2", "s", "-"),
-     "blind": ("#009E73", "^", "--"), "static": ("#B07700", "P", ":")}
-N = {"severity": "Severity-pinned", "offline": "Offline plan", "bounded": "Bounded recourse",
-     "escalation": "Unbounded escalation", "priority": "Severity-priority", "blind": "Load-aware", "static": "Static edge"}
 
 
 def save(fig, n):
@@ -58,7 +52,7 @@ def fig1():
     bw, bh, y = 31, 21, 36
     xs = [15, 57, 104, 146]
     txt = [("Severity index", "percentile rank\nagainst a null"), ("Demand model", "1,000 correlated\ndevice streams"),
-           ("Placement rule", "six rules\ncompared"), ("Execution", "mist, edge\nand cloud")]
+           ("Placement rule", "14 rules\ncompared"), ("Execution", "devices, edge\nand cloud")]
     cols = ["#0072B2", "#009E73", "#D55E00", "#666666"]
 
     def box(x, y0, t, s, c):
@@ -79,17 +73,17 @@ def fig1():
     a, b, low = xs[3] + 6, xs[2] + bw / 2, 28.5
     ax.plot([a, a, b], [y, low, low], color="black", lw=1.1, ls=(0, (4, 2)))
     arrow((b, low), (b, y))
-    ax.text((a + b) / 2, low - 1.3, "queue state", fontsize=7.5, ha="center", va="top")
-    box(xs[3], 3, "Metrics", "completion by class,\n$C_w$, delivered F1", "#666666")
+    ax.text((a + b) / 2, low - 1.3, "unfinished work", fontsize=7.5, ha="center", va="top")
+    box(xs[3], 3, "Metrics", "completion by class,\nlateness", "#666666")
     arrow((xs[3] + 23, y), (xs[3] + 23, 3 + bh))
     save(fig, 1)
 
 
 def fig2(rep=7):
-    w = pd.read_csv(os.path.join(R.WINDOWS, "window_rep%02d.csv" % rep), index_col=0)
-    sev = D.build(w, seed=1000 + rep)
-    stored = pd.read_csv(os.path.join(R.WINDOWS, "device_tiers_rep%02d.csv" % rep), index_col=0)
-    assert (D.to_tiers(sev).astype(str).values == stored.values).all()
+    w = pd.read_csv(os.path.join(os.path.join(L.H, "data", "windows"), "window_rep%02d.csv" % rep), index_col=0)
+    sev = B.build(w, seed=1000 + rep)
+    stored = pd.read_csv(os.path.join(os.path.join(L.H, "data", "windows"), "device_tiers_rep%02d.csv" % rep), index_col=0)
+    assert (B.to_tiers(sev).astype(str).values == stored.values).all()
     c = np.corrcoef(sev.values.T)[np.triu_indices(1000, 1)]
     fig, (a, b) = plt.subplots(1, 2, figsize=(DOUBLE, 62 * MM), layout="constrained")
     m = w.mean(axis=1).values
@@ -110,84 +104,64 @@ def fig2(rep=7):
     save(fig, 2)
 
 
-def main():
-    fig1(); fig2()
-    with open(os.path.join(R.WINDOWS, "windows.csv"), encoding="utf-8") as f:
-        share = [float(r["high"]) for r in csv.DictReader(f)]
-    b = R.load("B1")["r025"]
-    esc, bnd, b5 = R.load("B4")[""]["severity"], R.load("C")[""]["bounded"], R.load("B5")
-    G = dict(b, bounded=bnd, escalation=esc)
-    v = lambda p, k: [G[p][r][k] for r in range(12)]
 
-    # 3: outcome by window and by class
-    fig, (a, c) = plt.subplots(1, 2, figsize=(DOUBLE, 74 * MM), layout="constrained", gridspec_kw={"width_ratios": [1, 1.12]})
-    for p in ("static", "blind", "priority", "severity"):
-        col, mk, ls = C[p]
-        a.plot(share, v(p, "high"), color=col, marker=mk, ls=ls, mfc="white" if p == "blind" else col, clip_on=False, zorder=5 if p == "blind" else 3)
+D = L.load(); P = lambda r, s="P", n="": D[s, r, n]
+C = {"pinned": ("#D55E00", "o", "-"), "load-aware": ("#009E73", "^", "-"), "own-device": ("#666666", "x", ":"), "random-edge": ("#B07700", "P", ":"),
+     "idle-speed": ("#CC79A7", "D", "-."), "no-devices": ("#0072B2", "s", "--"), "high-first": ("#0072B2", "s", "--"), "reserve": ("#CC79A7", "D", "-.")}
+N = {"pinned": "Pinned", "load-aware": "Load-aware", "own-device": "Own device", "random-edge": "Random edge", "idle-speed": "Fastest idle node",
+     "no-devices": "Load-aware, edge and cloud only", "high-first": "High-first queues", "reserve": "Reserved cloud"}
+def line(a, x, y, r, **k):
+    c, m, l = C[r]; a.plot(x, y, color=c, marker=m, ls=l, clip_on=False, label=k.pop("label", N[r]), **k)
+def err(a, x, v, r, **k):
+    c, m, _ = C[r]; lo, hi = T.boot(v); a.errorbar(x, mean(v), yerr=[[mean(v) - lo], [hi - mean(v)]], color=c, marker=m, ls="", capsize=2, elinewidth=.9, ms=5, clip_on=False, **k)
+def fig3():
+    share = [100 * P("pinned")[k]["High_gen"] / 240000 for k in range(12)]
+    f, (a, b) = plt.subplots(1, 2, figsize=(DOUBLE, 80 * MM), layout="constrained", gridspec_kw=dict(width_ratios=[1, 1.15]))
+    R = ["load-aware", "random-edge", "own-device", "idle-speed", "pinned"]
+    for r in R: line(a, share, L.v(P(r), "High"), r)
     a.set(xlim=(-1.5, 72), ylim=(-3, 103), xlabel="High tasks in the window (% of tasks)", ylabel="High tasks completed (%)"); letter(a, "a")
-    rules = ["priority", "blind", "static", "severity", "offline"]
-    for i, k in enumerate(("low", "med", "high")):
-        for j, p in enumerate(rules):
-            col, mk, _ = C[p]; x = i + (j - 2) * 0.15
-            c.errorbar(x, mean(v(p, k)), yerr=R.ci95(v(p, k)), color=col, marker=mk, ls="", mfc="white" if p == "blind" else col,
-                       capsize=2, elinewidth=0.9, ms=5, label=N[p] if i == 0 else None, clip_on=False)
-    c.set(xlim=(-0.5, 2.5), ylim=(-3, 103), ylabel="Tasks completed (%)", xlabel="Severity class")
-    c.set_xticks([0, 1, 2], ["Low", "Medium", "High"]); letter(c, "b")
-    fig.legend(*c.get_legend_handles_labels(), loc="outside lower center", ncol=5, handletextpad=0.3, columnspacing=1.6)
-    save(fig, 3)
+    R = ["load-aware", "no-devices", "random-edge", "own-device", "idle-speed", "pinned"]
+    for i, k in enumerate(("Low", "Medium", "High")):
+        for j, r in enumerate(R): err(b, i + (j - 2.5) * .13, L.v(P(r), k), r, label=N[r] if i == 0 else None)
+    b.set(xlim=(-.5, 2.5), ylim=(-3, 103), xlabel="Severity class", ylabel="Tasks completed (%)"); b.set_xticks([0, 1, 2], ["Low", "Medium", "High"]); letter(b, "b")
+    f.legend(*b.get_legend_handles_labels(), loc="outside lower center", ncol=3, handletextpad=.4, columnspacing=1.6); save(f, 3)
+def fig4():
+    real = {}
+    for r in csv.DictReader(open(os.path.join(L.H, "data", "correlation", "correlation.csv"))): real.setdefault((r["window"], round(float(r["rho"]) * 100)), []).append(float(r["realised"]))
+    f, ax = plt.subplots(1, 3, figsize=(DOUBLE, 66 * MM), layout="constrained", sharey=True)
+    for a, w, t, l in zip(ax, ("below", "near", "above"), ("High load 45–56% of capacity", "High load 71–83% of capacity", "High load 137–144% of capacity"), "abc"):
+        x = [mean(real[w, q]) for q in (0, 35, 70, 85)]
+        for r in ("load-aware", "pinned"):
+            line(a, x, [mean(L.v(D["R", r, (w, q)], "High")) for q in (0, 35, 70, 85)], r)
+            for q, xx in zip((0, 35, 70, 85), x): a.plot([xx] * 3, L.v(D["R", r, (w, q)], "High"), ls="", marker="_", color="black", ms=6, clip_on=False, zorder=5)
+        a.set(xlim=(-.03, .93), ylim=(-3, 103), xlabel="Realised correlation"); a.set_title("(%s) %s" % (l, t), loc="left", fontsize=8)
+    ax[0].set_ylabel("High tasks completed (%)"); f.legend(*ax[0].get_legend_handles_labels(), loc="outside lower center", ncol=2); save(f, 4)
+def fig5():
+    f, (a, b) = plt.subplots(1, 2, figsize=(DOUBLE, 76 * MM), layout="constrained")
+    R = ["load-aware", "high-first", "reserve"]
+    for i, (s, k) in enumerate((("P", "High"), ("U", "High"), ("P", "Medium"))):
+        for j, r in enumerate(R): err(a, i + (j - 1) * .2, L.v(P(r, s), k), r, label=N[r] if i == 0 else None)
+    a.axvline(1.5, color="#BBBBBB", lw=.7); a.set(xlim=(-.5, 2.5), ylim=(70, 101), ylabel="Tasks completed (%)"); a.set_xticks(range(3), ["High\n2.0 s", "High\n1.0 s", "Medium\n1.0 s"]); a.set_xlabel("Class and its deadline"); letter(a, "a"); a.legend(loc="lower left")
+    x = [1, 2, 4, 6, 8, 10, 200]; g = lambda r, n: P(r) if n == 2 else D["K", r, n]
+    q = range(7); line(b, q, [mean(L.v(g("pinned", n), "High")) for n in x], "pinned"); xi = [0, 1, 5, 6]; line(b, xi, [mean(L.v(g("load-aware", x[i]), "High")) for i in xi], "load-aware")
+    b.axvline(3 + (6.667 - 6) / 2, color="black", ls="--", lw=.9); b.text(3.42, 30, "6.7 cores:\npeak load\n= capacity", fontsize=7.5, va="center")
+    b.set(xlim=(-.3, 6.3), ylim=(-3, 103), xlabel="Cloud cores", ylabel="High tasks completed (%)"); b.set_xticks(q, [str(n) for n in x]); letter(b, "b"); b.legend(loc="lower right"); save(f, 5)
 
-    # 4: correlation
-    real = []
-    for k in ("00", "035", "07", "085"):
-        real.append(mean(float(np.corrcoef(pd.read_csv(os.path.join(R.TRACES, "device_severity_rho%s_d%d.csv" % (k, d)), index_col=0).values.T)
-                               [np.triu_indices(1000, 1)].mean()) for d in range(3)))
-    print("  realised correlation", [round(x, 3) for x in real])
-    fig, a = plt.subplots(figsize=(SINGLE, 78 * MM), layout="constrained")
-    for p in ("priority", "blind", "static", "severity", "offline"):
-        col, mk, ls = C[p]
-        y = [[b5[k][p][d]["cw"] for d in range(3)] for k in ("00", "035", "07", "085")]
-        a.plot(real, [mean(q) for q in y], color=col, marker=mk, ls=ls, mfc="white" if p == "blind" else col, label=N[p], clip_on=False, zorder=5 if p == "blind" else 3)
-        print("  draw spread", p, round(max(max(q) - min(q) for q in y), 2))
-    a.set(xlim=(-0.02, 0.82), ylim=(40, 100), xlabel="Realised correlation between device streams", ylabel="Severity-weighted completion (%)")
-    fig.legend(loc="outside lower center", ncol=2, columnspacing=1.4)
-    save(fig, 4)
 
-    # 5: recourse, one line per window
-    order = ["escalation", "severity", "bounded", "blind"]
-    lab = ["Unbounded\nescalation", "Pinned, no\nrecourse", "Bounded\nrecourse", "Load-aware\nrule"]
-    fig, ax = plt.subplots(1, 2, figsize=(DOUBLE, 74 * MM), layout="constrained")
-    for a, k, yl, s in ((ax[0], "high", "High tasks completed (%)", "a"), (ax[1], "cw", "Severity-weighted completion (%)", "b")):
-        for r in range(12):
-            a.plot(range(4), [G[p][r][k] for p in order], color="#A8A8A8", lw=0.7, zorder=1)
-        for i, p in enumerate(order):
-            col, mk, _ = C[p]
-            a.plot([i] * 12, v(p, k), ls="", marker=mk, color=col, ms=4, mfc="white", mew=0.9, zorder=2, clip_on=False)
-            a.plot([i - 0.2, i + 0.2], [mean(v(p, k))] * 2, color=col, lw=2.6, zorder=3)
-        a.set(xlim=(-0.35, 3.35), ylim=(-3, 103), ylabel=yl); a.set_xticks(range(4), ["%s\nmean %.1f" % (t, mean(v(p, k))) for t, p in zip(lab, order)]); letter(a, s)
-    save(fig, 5)
-
-    # 6: what priority changes, and cloud capacity
-    b2 = R.load("B2")
-    fig, (a, c) = plt.subplots(1, 2, figsize=(DOUBLE, 74 * MM), layout="constrained")
-    a.axhspan(-2, 2, color="#E4E4E4", lw=0, zorder=0); a.axhline(0, color="black", lw=0.7)
-    for i, k in enumerate(("low", "med", "high")):
-        d = [b["priority"][r][k] - b["blind"][r][k] for r in range(12)]
-        a.plot(i + np.linspace(-0.22, 0.02, 12), d, ls="", marker="o", mfc="white", mec="#0072B2", ms=4, mew=0.9)
-        a.errorbar(i + 0.2, mean(d), yerr=R.ci95(d), color="black", marker="s", ms=5, capsize=2.5, elinewidth=1)
-        a.text(i + 0.2 if i else 0.27, mean(d) + (6 if i else 0), ("%+.1f" % mean(d)).replace("-", "\u2212"), fontsize=7.5, va="center", ha="center" if i else "left")
-    a.text(2.62, -5, "grey: not material", fontsize=7.5, va="top", ha="right")
-    a.set(xlim=(-0.45, 2.65), ylim=(-90, 25), ylabel="Severity-priority minus load-aware,\ntasks completed (points)", xlabel="Severity class")
-    a.set_xticks([0, 1, 2], ["Low", "Medium", "High"]); letter(a, "a")
-    x = [0.5, 1, 5, 100]
-    for p in ("static", "priority", "blind", "severity"):
-        col, mk, ls = C[p]
-        y = [mean(g[p][r]["cw"] for r in range(12)) for g in (b2["0.005"], b, b2["0.05"], b2["1.0"])]
-        c.plot(x, y, color=col, marker=mk, ls=ls, mfc="white" if p == "blind" else col, label=N[p], clip_on=False, zorder=5 if p == "blind" else 3)
-    c.set_xscale("log"); c.set_xticks(x, ["0.5", "1", "5", "100"]); c.minorticks_off()
-    c.set(ylim=(40, 102), xlabel="Cloud capacity (% of 200 cores, log scale)", ylabel="Severity-weighted completion (%)"); letter(c, "b")
-    c.legend(loc="lower right")
-    save(fig, 6)
+def fig6():
+    f, (a, b) = plt.subplots(1, 2, figsize=(DOUBLE, 74 * MM), layout="constrained")
+    x = [0, 1, 2]
+    for r in ("load-aware", "no-devices"):
+        for i, d in zip(x, (P(r), D["T", r, 10.], D["T", r, 60.])): err(a, i + (-.06 if r == "load-aware" else .06), L.v(d, "High"), r, label=N[r] if i == 0 else None)
+        c = C[r]; a.plot([i + (-.06 if r == "load-aware" else .06) for i in x], [mean(L.v(d, "High")) for d in (P(r), D["T", r, 10.], D["T", r, 60.])], color=c[0], ls=c[2], lw=1)
+    for r, dy in (("random-edge", 1.6), ("own-device", -1.8)):
+        m = mean(L.v(P(r), "High")); a.axhline(m, color=C[r][0], ls=":", lw=1.1); a.text(2.38, m + dy * .75, N[r], fontsize=7.5, ha="right", va="center")
+    a.set(xlim=(-.4, 2.4), ylim=(65, 101), xlabel="Reuse of one load reading (s)", ylabel="High tasks completed (%)"); a.set_xticks(x, ["0", "10", "60"]); letter(a, "a"); a.legend(loc="lower left")
+    s = [1, 10, 100]; y = [L.v(d, "High") for d in (D["S", "load-aware", .01], D["S", "load-aware", .1], P("load-aware"))]; z = [L.v(d, "Medium") for d in (D["S", "load-aware", .01], D["S", "load-aware", .1], P("load-aware"))]
+    for v, m, c, n in ((y, "^", "#009E73", "High"), (z, "s", "#0072B2", "Medium")):
+        lo = [mean(q) - T.boot(q)[0] for q in v]; hi = [T.boot(q)[1] - mean(q) for q in v]; b.errorbar(s, [mean(q) for q in v], yerr=[lo, hi], color=c, marker=m, capsize=2, label=n, clip_on=False)
+    b.set_xscale("log"); b.set_xticks(s, ["1", "10", "100"]); b.minorticks_off(); b.set(ylim=(65, 101), xlim=(.8, 125), xlabel="Devices that run tasks of others (%, log scale)", ylabel="Tasks completed, load-aware rule (%)"); letter(b, "b"); b.legend(loc="lower right"); save(f, 6)
 
 
 if __name__ == "__main__":
-    main()
+    fig1(); fig2(); fig3(); fig4(); fig5(); fig6()

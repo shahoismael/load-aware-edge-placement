@@ -8,7 +8,7 @@ random offset. The scores are mapped back through the empirical quantiles of the
 severities in the window, which preserves the mix of classes. Streams 0 to 11 are
 the station records themselves.
 
-Used by make_windows.py and make_traces.py.
+Used by make_windows.py and make_correlation.py.
 """
 import numpy as np
 import pandas as pd

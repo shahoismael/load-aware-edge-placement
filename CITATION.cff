@@ -1,15 +1,13 @@
 cff-version: 1.2.0
 message: "If you use this software or data, please cite it as below."
-title: "load-aware-edge-placement: code and data for placement of urgent tasks in the edge-cloud continuum"
+title: "load-aware-edge-placement: code and data for task placement under correlated demand in the edge-cloud continuum"
 abstract: >-
-  Severity index, correlated demand model, six placement rules for the EISim
-  simulator, outcome counts of 528 configurations, and the scripts that build
-  every results table and figure of the paper "Load Awareness, Not Severity,
-  Protects Urgent Tasks: Placement in the Edge-Cloud Continuum Under Correlated
-  Demand".
+  Severity index, correlated demand model, fourteen placement rules for the
+  EISim simulator, outcome counts of 672 runs, and the scripts that build the
+  tables and figures of the paper "When Severity Pinning Fails: Task
+  Placement Under Correlated Demand in the Edge-Cloud Continuum".
 type: software
-version: 1.0.0
-doi: 10.5281/zenodo.25698558
+version: 1.1.1
 date-released: "2026-12-28"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/shahoismael/load-aware-edge-placement"

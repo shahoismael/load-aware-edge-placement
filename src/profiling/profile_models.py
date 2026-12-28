@@ -1,18 +1,12 @@
-"""Accuracy and inference cost of three classifiers.
+"""Data, limits and settings of the early-warning task, used by models_by_class.py.
 
 Task: from the past hours at a Beijing station, will any Grade II limit of
-GB 3095-2012 be exceeded in the next hour? Training data run to December 2015 and
-test data from January 2016. Cost is counted from the architecture.
-
-  python profile_models.py PRSA_FOLDER        writes model_profile.csv
+GB 3095-2012 be exceeded? Training data run to December 2015 and test data from
+January 2016. flops_logreg and flops_mlp count inference cost from the architecture.
 """
-import glob, os, sys
+import glob, os
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import LogisticRegression
-from sklearn.neural_network import MLPClassifier
-from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import f1_score, roc_auc_score, balanced_accuracy_score, precision_score, recall_score
 
 POLL = ["PM2.5", "PM10", "SO2", "NO2", "CO", "O3"]
 MET = ["TEMP", "PRES", "DEWP", "RAIN", "WSPM"]
@@ -66,73 +60,7 @@ def flops_mlp(dims):                      # dense layers: 2*in*out, plus activat
     return f
 
 
-def evaluate(name, model, Xtr, ytr, Xte, yte, flops):
-    model.fit(Xtr, ytr)
-    p = model.predict(Xte)
-    s = model.predict_proba(Xte)[:, 1]
-    return {
-        "model": name,
-        "features": Xtr.shape[1],
-        "flops": int(flops),
-        "f1": float(f1_score(yte, p)),
-        "auc": float(roc_auc_score(yte, s)),
-        "balanced_acc": float(balanced_accuracy_score(yte, p)),
-        "precision": float(precision_score(yte, p, zero_division=0)),
-        "recall": float(recall_score(yte, p)),
-    }
-
-
-if __name__ == "__main__":
-    src = sys.argv[1]
-    frames = load_all(src)
-    print(f"stations: {len(frames)}")
-
-    results = []
-
-    # --- Tier 1 (Mist): logistic regression on the current hour only ----------
-    Xs, ys = [], []
-    for d in frames:
-        X, y, _ = windows(d, POLL, 1)
-        Xs.append(X); ys.append(y)
-    X = pd.concat(Xs); y = pd.concat(ys)
-    tr, te = X.index < SPLIT, X.index >= SPLIT
-    sc = StandardScaler().fit(X[tr])
-    print("  tier1 matrix", X.shape, X.values.nbytes//10**6, "MB", flush=True)
-    results.append(evaluate("tiny_logreg", LogisticRegression(max_iter=1000, class_weight="balanced"),
-                            sc.transform(X[tr]), y[tr], sc.transform(X[te]), y[te],
-                            flops_logreg(X.shape[1])))
-    print(f"  tier1 rows train={tr.sum()} test={te.sum()} positives={100*y.mean():.1f}%")
-
-    # --- Tier 2 (Edge): small MLP on 24 h of pollutants ----------------------
-    Xs, ys = [], []
-    for d in frames:
-        Xw, yw, _ = windows(d, POLL, H)
-        Xs.append(Xw); ys.append(yw)
-    X2 = pd.concat(Xs); y2 = pd.concat(ys)
-    tr2, te2 = X2.index < SPLIT, X2.index >= SPLIT
-    print("  tier2 matrix", X2.shape, X2.values.nbytes//10**6, "MB", flush=True)
-    sc2 = StandardScaler().fit(X2[tr2])
-    del Xs, ys
-    results.append(evaluate("small_mlp", MLPClassifier((64, 32), max_iter=40, random_state=10, early_stopping=True),
-                            sc2.transform(X2[tr2]), y2[tr2], sc2.transform(X2[te2]), y2[te2],
-                            flops_mlp([X2.shape[1], 64, 32, 1])))
-
-    # --- Tier 3 (Cloud): larger MLP on 24 h of pollutants + meteorology ------
-    Xs, ys = [], []
-    for d in frames:
-        Xw, yw, _ = windows(d, POLL + MET, H)
-        Xs.append(Xw); ys.append(yw)
-    X3 = pd.concat(Xs); y3 = pd.concat(ys)
-    tr3, te3 = X3.index < SPLIT, X3.index >= SPLIT
-    print("  tier3 matrix", X3.shape, X3.values.nbytes//10**6, "MB", flush=True)
-    sc3 = StandardScaler().fit(X3[tr3])
-    results.append(evaluate("large_mlp", MLPClassifier((256, 128, 64), max_iter=40, random_state=10, early_stopping=True),
-                            sc3.transform(X3[tr3]), y3[tr3], sc3.transform(X3[te3]), y3[te3],
-                            flops_mlp([X3.shape[1], 256, 128, 64, 1])))
-
-    r = pd.DataFrame(results)
-    r["flops_ratio"] = (r.flops / r.flops.iloc[0]).round(1)
-    r.to_csv("model_profile.csv", index=False, lineterminator="\n")
-    print()
-    print(r[["model", "features", "flops", "flops_ratio", "f1", "auc", "balanced_acc", "precision", "recall"]]
-          .to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+if __name__ == "__main__":                # operations of Table 2
+    print("logistic regression", flops_logreg(6))
+    for d in ([144, 64, 32, 1], [144, 256, 128, 64, 1], [264, 256, 128, 64, 1]):
+        print("network", d, flops_mlp(d))

@@ -58,6 +58,9 @@ def main():
     y = d["no2"] > NO2_LIMIT
     add("Italy, hours above the NO2 limit", y.sum())
     add("Italy, AUC", auc(d["s"], y))
+    for a in (0, 0.25, 0.5, 0.7, 0.9, 1):
+        v = S.compute(raw, alpha=a)[0]["Severity"].reindex(d.index)
+        add("Italy, AUC with alpha = %g" % a, auc(v, y))
     grid = np.arange(50, 100)
     j = [(d["s"][y] > g).mean() - (d["s"][~y] > g).mean() for g in grid]
     add("Italy, whole-number threshold with the largest Youden J", grid[int(np.argmax(j))])

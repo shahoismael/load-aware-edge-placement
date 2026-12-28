@@ -1,40 +1,51 @@
-# Load awareness, not severity, protects urgent tasks
+# When severity pinning fails
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25698558.svg)](https://doi.org/10.5281/zenodo.25698558)
-[![Zenodo archive](https://img.shields.io/badge/Zenodo-archive-1682D4.svg)](https://zenodo.org/records/25698558)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25698557.svg)](https://doi.org/10.5281/zenodo.25698557)
+[![Zenodo archive](https://img.shields.io/badge/Zenodo-archive-1682D4.svg)](https://doi.org/10.5281/zenodo.25698557)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Data: CC BY 4.0](https://img.shields.io/badge/Data-CC%20BY%204.0-lightgrey.svg)](LICENSE-DATA.md)
 [![Hugging Face dataset](https://img.shields.io/badge/Hugging%20Face-dataset-yellow)](https://huggingface.co/datasets/shahoismael/load-aware-edge-placement)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](requirements.txt)
 [![Java 17+](https://img.shields.io/badge/Java-17%2B-orange.svg)](https://github.com/hennas/EISim)
 
-Code and data for the paper *Load Awareness, Not Severity, Protects Urgent Tasks: Placement
-in the Edge–Cloud Continuum Under Correlated Demand* by Shaho Ismael Hassen.
+Code and data for the paper *When Severity Pinning Fails: Task Placement Under Correlated Demand in
+the Edge–Cloud Continuum* by Shaho Ismael Hassen.
 
-The study asks whether pinning each severity class to one tier protects urgent inference tasks
-when edge and cloud capacity is short. Six placement rules are compared in the EISim simulator,
-driven by a severity index computed from public air-quality records. The table gives the means of 12
-workload windows, with 4,000 devices, the slower edge clock and the cloud at 1% of its capacity.
+What protects the most severe tasks when the tier they are sent to is too small? Fourteen placement
+rules are compared in the EISim simulator, driven by a severity index computed from public air-quality
+records. The table gives the means of 12 workload windows with 4,000 devices and a two-core cloud.
 
-| Rule | High tasks completed (%) | Severity-weighted completion (%) |
+| Rule | Reads load | High-severity tasks completed (%) |
 |---|---|---|
-| Severity-priority | 96.7 | 91.84 |
-| Load-aware | 96.4 | 92.13 |
-| Static edge | 90.5 | 87.34 |
-| Severity-pinned, bounded recourse | 76.9 | 82.38 |
-| Severity-pinned | 23.5 | 55.46 |
-| Offline plan | 23.5 | 55.30 |
-| Severity-pinned, unbounded escalation | 1.5 | 54.17 |
+| Pinned to the cloud | in its tier | 23.5 |
+| Fastest idle node | no | 40.8 |
+| Own device | no | 88.6 |
+| Random edge datacentre | no | 90.8 |
+| Load-aware, edge and cloud only | yes | 96.0 |
+| Load-aware | yes | 99.8 |
+| Load-aware, readings up to 10 s old | old | 82.9 |
+
+All rules and conditions are in [results/tables](results/tables).
+
+## Changes in version 1.1.1
+
+Version 1.1.0 was published with the files of version 1.0.0 by mistake. Use version 1.1.1.
+
+- The completion-time estimate now uses the unfinished work of a node. Version 1.0.0 multiplied the
+  number of waiting tasks by the length of the arriving task, which was wrong for mixed task lengths.
+- One class, `PlacementRules`, holds all fourteen rules. Eight of them are new controls.
+- All 672 runs are new and replace the 528 configurations of version 1.0.0.
+- Accuracy of the classifiers is reported by severity class, with five training seeds.
 
 ## Layout
 
 | Path | Content |
 |---|---|
-| `simulator/` | Java classes for EISim (rules, task generator, counters), settings, pricing agents |
+| `simulator/` | Java classes for EISim, settings, pricing agents |
 | `src/severity/` | Severity index for the Italian and Beijing records, and its reported properties |
 | `src/demand/` | Correlated device streams, the 12 windows, the correlation experiment |
-| `src/profiling/` | Accuracy and cost of the three classifiers |
-| `src/simulation/` | Installer for EISim, runner for the 528 configurations, collector |
+| `src/profiling/` | Accuracy of the classifiers by severity class |
+| `src/simulation/` | Installer for EISim, runner for the 672 runs, collector |
 | `src/analysis/` | Tables, statistical tests and figures |
 | `data/` | Workloads and outcome counts, described in [data/README.md](data/README.md) |
 | `results/`, `figures/` | Tables and figures as built by the scripts |
@@ -45,12 +56,11 @@ No simulator is needed. This takes about a minute.
 
 ```bash
 pip install -r requirements.txt
-python src/analysis/build_results.py
+python src/analysis/build_tables.py
 python src/analysis/build_figures.py
 ```
 
-`results/tables/table_5_*` to `table_8_*` are Tables 5 to 8 of the paper. The other files in that
-folder hold values quoted in the text.
+`table_5` to `table_8` in `results/tables` carry the numbers of the paper.
 
 ## Rebuild the inputs
 
@@ -61,10 +71,9 @@ Repository. They are not redistributed here.
 ```bash
 python src/severity/index_facts.py AirQualityUCI.csv        # Section 4.1
 python src/severity/beijing_severity.py PRSA_FOLDER OUT     # the index in data/index
-python src/profiling/profile_models.py PRSA_FOLDER          # Table 2
-python src/profiling/horizon_sweep.py PRSA_FOLDER           # Table 4
+python src/profiling/models_by_class.py PRSA_FOLDER         # Table 5, needs a lot of memory
 python src/demand/make_windows.py                           # data/windows
-python src/demand/make_traces.py                            # data/traces
+python src/demand/make_correlation.py                       # data/correlation
 ```
 
 ## Run the simulations
@@ -74,38 +83,26 @@ Needs Java 17 or later, Maven and [EISim](https://github.com/hennas/EISim).
 ```bash
 git clone https://github.com/hennas/EISim
 python src/simulation/install.py EISim
-python src/simulation/run_experiments.py --eisim EISim --only B4_severity_r025_s0_esc
-python src/simulation/run_experiments.py --eisim EISim --workers 6
+python src/simulation/run_experiments.py --eisim EISim --only P_load-aware_rep07
+python src/simulation/run_experiments.py --eisim EISim --workers 8
 python src/simulation/collect.py
 ```
 
-The third line runs a single configuration as a test. The fourth runs all 528, needs about 5 GB of
-memory per worker and takes many hours. It can be stopped and started again.
-`collect.py` replaces `data/outcome_counts.csv`.
-
-Names of the rules in code and data:
-
-| Paper | Code | Java class |
-|---|---|---|
-| Severity-pinned | `severity` | `SeverityAwareOrchestrator` |
-| Bounded recourse | `bounded` | `BoundedFallbackOrchestrator` |
-| Severity-priority | `priority` | `SeverityPriorityOrchestrator` |
-| Load-aware | `blind` | `BlindShortestQueueOrchestrator` |
-| Offline plan | `offline` | `OfflineOrchestratorV2` |
-| Static edge | `static` | `StaticSingleTierOrchestrator` |
+The third line runs a single configuration as a test. The fourth runs all 672, which took about five
+hours with 8 workers and 3 GB of memory each. It can be stopped and started again.
 
 ## Limits
 
-- All results come from simulation.
-- Energy is not reported. The runs reduce the cloud to 2 cores but keep its full power rating, so
-  the energy output of the simulator is not valid for this setting.
+- All results come from simulation. Task lengths and deadlines are chosen values, and one hour of
+  sensing is compressed into one minute, so the runs are a stress test.
+- Energy is not reported. The runs reduce the cloud to 2 cores but keep its full power rating.
 
 ## Citation
 
-Hassen, S. I. (2026) load-aware-edge-placement: code and data for placement of urgent tasks in the
-edge-cloud continuum (v1.0.0). Zenodo. https://doi.org/10.5281/zenodo.25698558
+Hassen, S. I. (2026) load-aware-edge-placement: code and data for task placement under correlated
+demand in the edge-cloud continuum (v1.1.1). Zenodo. https://doi.org/10.5281/zenodo.25698557
 
-The same entry is in [CITATION.cff](CITATION.cff).
+This DOI always leads to the latest version. The same entry is in [CITATION.cff](CITATION.cff).
 
 ## Author
 

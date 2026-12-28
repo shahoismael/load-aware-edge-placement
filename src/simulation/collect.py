@@ -1,78 +1,29 @@
-"""Collect the outcome counts of finished runs into one table.
+"""Collect all finished runs into data/outcome_counts.csv, one row per run, class and tier.
 
-  python src/simulation/collect.py [RUNS_FOLDER] [OUTPUT_CSV]
-
-One row per configuration, device count and severity class. 'returned' counts tasks
-that were placed and came back; 'succeeded' counts those within their deadline.
-The mist, edge and cloud columns say where the returned tasks ran. 'generated' is
-the number of tasks created, read from the workload file.
+  python src/simulation/collect.py [RUNS_FOLDER]
 """
-import csv
-import glob
-import os
-import sys
+import csv, os, sys
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
-
 import run_experiments as X
-
-TIER = {"EDGE_DEVICE": "mist", "EDGE_DATACENTER": "edge", "CLOUD": "cloud"}
-HEAD = ["stage", "configuration", "rule", "replicate", "edge_mips", "cloud_fraction", "uniform_deadline",
-        "escalation", "budget", "workload", "devices", "class", "generated", "returned", "succeeded",
-        "mist", "edge", "cloud"]
-
-
-def generated(path):
-    c = Counter()
-    with open(path, encoding="utf-8") as f:
-        for r in list(csv.reader(f))[1:]:
-            c.update(r[1:])
-    return c
-
-
-def main():
-    runs = sys.argv[1] if len(sys.argv) > 1 else os.path.join(X.ROOT, "runs")
-    out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(X.ROOT, "data", "outcome_counts.csv")
-    jobs = X.all_jobs()
-    gen = {p: generated(p) for p in {j["tiers"] for j in jobs}}
-
-    def one(j):
-        f = glob.glob(os.path.join(runs, j["stage"], j["tag"], "*", "per_class.csv"))
-        if len(f) != 1:
-            return j["tag"]
-        with open(f[0], encoding="utf-8") as fh:
-            got = {(int(r["devices"]), r["class"][4:]): r for r in csv.DictReader(fh)}
-        rows = []
-        for d in (1000, 2000, 3000, 4000):
-            for c in ("Low", "Medium", "High"):
-                r = got.pop((d, c), None)
-                t = {v: 0 for v in TIER.values()}
-                for part in (r["tier_breakdown"].split() if r else []):
-                    k, v = part.split(":")
-                    t[TIER[k]] += int(v)
-                n = int(r["seen"]) if r else 0
-                g = gen[j["tiers"]][c] * d // 1000
-                if sum(t.values()) != n or n > g:
-                    raise SystemExit("counts disagree in " + j["tag"])
-                rows.append([j["stage"], j["tag"], j["rule"], j["rep"], j["mips"], j["cloud"], int(j["uniform"]),
-                             j["escalation"], j["budget"], os.path.basename(j["tiers"]), d, c, g, n,
-                             int(r["succeeded"]) if r else 0, t["mist"], t["edge"], t["cloud"]])
-        if got:
-            raise SystemExit("unexpected rows in " + j["tag"])
-        return rows
-
-    with ThreadPoolExecutor(16) as ex:
-        res = list(ex.map(one, jobs))
-    missing = [r for r in res if isinstance(r, str)]
-    with open(out, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f, lineterminator="\n")
-        w.writerow(HEAD)
-        for r in res:
-            if not isinstance(r, str):
-                w.writerows(r)
-    print("%d configurations written to %s, %d missing" % (len(res) - len(missing), out, len(missing)))
-    return 1 if missing else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+if len(sys.argv) > 1: X.RUNS = os.path.abspath(sys.argv[1])
+HEAD = "stage configuration rule workload seed devices edge_mips cloud_cores uniform_deadline budget refresh_s share length class generated tier returned in_time within_10s within_60s within_300s delay_s network_s wait_s network_estimate_s wait_estimate_s".split()
+T = {"EDGE_DEVICE": "device", "EDGE_DATACENTER": "edge", "CLOUD": "cloud"}
+gen, n = {}, 0
+with open(os.path.join(X.H, "data", "outcome_counts.csv"), "w", newline="", encoding="utf-8") as f:
+    w = csv.writer(f, lineterminator="\n"); w.writerow(HEAD)
+    for j in X.jobs():
+        if not X.finished(j): raise SystemExit("not finished: " + j["tag"])
+        p = j["tiers"]
+        if p not in gen:
+            c = Counter()
+            for r in list(csv.reader(open(p, encoding="utf-8")))[1:]: c.update(r[1:])
+            assert sum(c.values()) == 60000; gen[p] = c
+        rows = X.result(j); got = {(r["class"], r["tier"]): r for r in rows}
+        for cl in ("Low", "Medium", "High"):
+            g = gen[p][cl] * j["devices"] // 1000; tot = 0
+            for t in T:
+                r = got.pop((cl, t), None); v = [r[k] for k in HEAD[16:]] if r else [0] * 10; tot += int(v[0])
+                w.writerow([j["stage"], j["tag"], j["rule"], os.path.basename(p), j["seed"], j["devices"], j["mips"], j["cores"], int(j["uniform"]), j["budget"], j["refresh"], j["share"], j["length"], cl, g, T[t]] + v)
+            assert tot <= g, (j["tag"], cl, tot, g)
+        assert not got; n += 1
+print(n, "runs collected")

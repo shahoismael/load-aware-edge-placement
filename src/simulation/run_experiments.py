@@ -1,74 +1,58 @@
-"""Run the 528 simulator configurations of the paper.
+"""Run the 672 simulator runs of the paper.
 
   python src/simulation/run_experiments.py --eisim EISim --dry-run
-  python src/simulation/run_experiments.py --eisim EISim --workers 6
-  python src/simulation/run_experiments.py --eisim EISim --stage B1 C
-  python src/simulation/run_experiments.py --eisim EISim --only B4_severity_r025_s0_esc
+  python src/simulation/run_experiments.py --eisim EISim --only P_load-aware_rep07
+  python src/simulation/run_experiments.py --eisim EISim --workers 8
 
-Each configuration sweeps 1,000 to 4,000 devices. Results go to runs/<stage>/<tag>/.
-The script is resumable: start it again with the same command after an interruption.
-Allow about 5 GB of memory per worker. collect.py turns the output into
+Results go to runs/<stage>/<tag>/. The script is resumable: start it again with the
+same command. Allow about 3 GB of memory per worker. collect.py then writes
 data/outcome_counts.csv.
 
-Stages: B1 primary comparison, B2 cloud capacity, B3 uniform deadline, B4 unbounded
-escalation, B5 correlation, C bounded recourse and deadline budget.
+Stages: P primary, U equal deadlines, K cloud capacity, R correlation, L constant task
+lengths, T old load readings, S few helping devices, B budget of yielding, F faster
+edge, D fewer devices.
 """
-import argparse
-import csv
-import glob
-import os
-import queue
-import re
-import shutil
-import subprocess
-import sys
-import threading
-import time
-
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SETTINGS = os.path.join(ROOT, "simulator", "settings")
-AGENTS = os.path.join(ROOT, "simulator", "pricing_agents")
-WINDOWS = os.path.join(ROOT, "data", "windows")
-TRACES = os.path.join(ROOT, "data", "traces")
-RULES = ["severity", "priority", "blind", "offline", "static"]
-EDGE_MIPS = {"r100": 20000, "r025": 5000}
-LOCK = threading.Lock()
-COUNT = {"ok": 0, "failed": 0, "skipped": 0}
+import argparse, collections, csv, glob, os, queue, re, shutil, socket, subprocess, sys, threading, time
+H = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+EISIM = None                          # set by --eisim
+RUNS, WORK = os.path.join(H, "runs"), os.path.join(H, "runs", "_work")
+ALL = ["pinned", "pinned-edge", "escalate", "recourse", "yield", "reserve", "high-first", "load-aware",
+       "no-devices", "edge", "idle-speed", "random-device", "random-edge", "own-device"]
+LOCK, N = threading.Lock(), collections.Counter()
 
 
-def log(s):
-    with LOCK:
-        print(s, flush=True)
+def job(stage, rule, tiers, seed, note="", **o):
+    d = dict(devices=4000, mips=5000, cores=2, uniform=False, budget=0.85, refresh=0, share=1, length="exponential")
+    assert set(o) <= set(d)
+    d.update(o)
+    return dict(d, stage=stage, rule=rule, tiers=tiers, seed=seed, tag="_".join(x for x in (stage, rule, os.path.basename(tiers)[:-4].replace("device_tiers_", ""), note) if x))
 
 
-def job(stage, rule, rep, r="r025", cloud=0.01, uniform=False, escalation="off", rho=None, budget=None):
-    tag = "%s_%s_%s_s%d" % (stage, rule, r, rep)
-    if cloud != 0.01:
-        tag += "_cf" + str(cloud).replace(".", "")
-    if uniform:
-        tag += "_uniform"
-    if escalation == "on":
-        tag += "_esc"
-    if rho is not None:
-        tag += "_rho" + str(rho).replace(".", "")
-    if budget is not None:
-        tag += "_b" + str(budget).replace(".", "")
-    tiers = (os.path.join(WINDOWS, "device_tiers_rep%02d.csv" % rep) if rho is None else
-             os.path.join(TRACES, "device_tiers_rho%s_d%d.csv" % (str(rho).replace(".", ""), rep)))
-    return dict(stage=stage, tag=tag, rule=rule, rep=rep, mips=EDGE_MIPS[r], cloud=cloud,
-                uniform=uniform, escalation=escalation, budget=budget or 0.85, tiers=tiers)
-
-
-def all_jobs():
-    w, j = range(12), []
-    j += [job("B1", p, k, r=r) for r in EDGE_MIPS for p in RULES for k in w]
-    j += [job("B2", p, k, cloud=c) for c in (0.005, 0.05, 1.0) for p in RULES for k in w]
-    j += [job("B3", p, k, uniform=True) for p in RULES for k in w]
-    j += [job("B4", p, k, escalation="on") for p in RULES for k in w]
-    j += [job("B5", p, d, rho=rho) for rho in (0.0, 0.35, 0.7, 0.85) for p in RULES for d in range(3)]
-    j += [job("C", "bounded", k) for k in w]
-    j += [job("C", "priority", k, budget=b) for b in (0.7, 0.95, 1.0) for k in w]
-    assert len(j) == len({x["tag"] for x in j}) == 528
+def jobs():
+    w = lambda k: os.path.join(H, "data", "windows", "device_tiers_rep%02d.csv" % k)
+    c = lambda n, r, d: os.path.join(H, "data", "correlation", "%s_rho%03d_d%d.csv" % (n, r, d))
+    j, W = [], range(12)
+    add = lambda stage, rules, note="", **o: j.extend(job(stage, r, w(k), 10 + 10 * k, note, **o) for r in rules for k in W)
+    add("P", ALL)
+    add("U", ["pinned", "yield", "reserve", "high-first", "load-aware", "edge", "random-device", "recourse"], uniform=True)
+    for n in (1, 4, 6, 8, 10, 200):
+        add("K", ["pinned"], "c%d" % n, cores=n)
+    for n in (1, 10, 200):
+        add("K", ["load-aware"], "c%d" % n, cores=n)
+    for n in (1, 10):
+        add("K", ["no-devices"], "c%d" % n, cores=n)
+    j.extend(job("R", r, c(n, x, d), 10 + 10 * d) for n in ("near", "below", "above") for r in ("pinned", "load-aware") for x in (0, 35, 70, 85) for d in range(3))
+    add("L", ["pinned", "load-aware", "random-device"], length="constant")
+    for s in (10, 60):
+        add("T", ["load-aware", "no-devices"], "t%d" % s, refresh=s)
+    for s in (0.1, 0.01):
+        add("S", ["load-aware"], "s%g" % s, share=s)
+    for b in (0.7, 1.0):
+        add("B", ["yield"], "b%g" % b, budget=b)
+    add("F", ["pinned", "load-aware"], mips=20000)
+    for d in (1000, 2000):
+        add("D", ["pinned", "load-aware"], "d%d" % d, devices=d)
+    assert len({x["tag"] for x in j}) == len(j)
     return j
 
 
@@ -79,122 +63,152 @@ def read(p):
 
 def write(p, s):
     with open(p, "w", encoding="utf-8") as f:
-        f.write(s)
+        f.write(s); f.flush(); os.fsync(f.fileno())
 
 
 def prepare(j, w):
-    """Settings folder of one worker for this configuration."""
     os.makedirs(w, exist_ok=True)
-    for f in ("applications.xml", "edge_devices.xml", "simulation_parameters.properties"):
-        shutil.copy(os.path.join(SETTINGS, f), w)
-    if j["uniform"]:
-        a = os.path.join(w, "applications.xml")
-        write(a, re.sub(r"<latency>[\d.]+</latency>", "<latency>1.0</latency>", read(a)))
-    s, n = read(os.path.join(SETTINGS, "edge_datacenters.xml")), 0
+    S = os.path.join(H, "simulator", "settings")
+    shutil.copy(os.path.join(S, "edge_devices.xml"), w)
+    s = read(os.path.join(S, "applications.xml"))
+    write(os.path.join(w, "applications.xml"), re.sub(r"<latency>[\d.]+</latency>", "<latency>1.0</latency>", s) if j["uniform"] else s)
+    s, n = read(os.path.join(S, "edge_datacenters.xml")), 0
     for b in re.findall(r"<datacenter\b.*?</datacenter>", s, re.S):
-        if float(re.search(r"<mips>([\d.]+)", b).group(1)) > 1:      # 1 MIPS marks an access point
-            s = s.replace(b, re.sub(r"<mips>[\d.]+</mips>", "<mips>%d</mips>" % j["mips"], b), 1)
-            n += 1
-    if n != 20:
-        raise RuntimeError("expected 20 edge datacentres, found %d" % n)
+        if float(re.search(r"<mips>([\d.]+)", b).group(1)) > 1:
+            s = s.replace(b, re.sub(r"<mips>[\d.]+</mips>", "<mips>%d</mips>" % j["mips"], b), 1); n += 1
+    assert n == 20
     write(os.path.join(w, "edge_datacenters.xml"), s)
-    s = read(os.path.join(SETTINGS, "cloud.xml"))
-    cores = max(1, round(int(re.search(r"<cores>(\d+)</cores>", s).group(1)) * j["cloud"]))
-    write(os.path.join(w, "cloud.xml"), re.sub(r"<cores>\d+</cores>", "<cores>%d</cores>" % cores, s, count=1))
+    write(os.path.join(w, "cloud.xml"), re.sub(r"<cores>\d+</cores>", "<cores>%d</cores>" % j["cores"], read(os.path.join(S, "cloud.xml")), count=1))
+    s = read(os.path.join(S, "simulation_parameters.properties"))
+    for k in ("min", "max"):
+        s = re.sub(r"(?m)^%s_number_of_edge_devices\s*=.*$" % k, "%s_number_of_edge_devices=%d" % (k, j["devices"]), s)
+    write(os.path.join(w, "simulation_parameters.properties"), re.sub(r"(?m)^save_charts\s*=.*$", "save_charts=false", s))
 
 
-def complete(folder):
-    """True if the run wrote four device counts with every class it contains."""
-    f = glob.glob(os.path.join(folder, "*", "per_class.csv"))
+def result(j):
+    """Rows of a finished run, or None."""
+    f = glob.glob(os.path.join(RUNS, j["stage"], j["tag"], "*", "outcomes.csv"))
     if len(f) != 1:
+        return None
+    try:
+        rows = list(csv.DictReader(open(f[0], encoding="utf-8")))
+        n = sum(int(r["returned"]) for r in rows)
+        ok = {int(r["devices"]) for r in rows} == {j["devices"]} and 0.5 * 60 * j["devices"] < n <= 60 * j["devices"]
+        return rows if ok else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def finished(j):
+    try:
+        return read(os.path.join(RUNS, j["stage"], j["tag"], ".complete")) == j["tag"] and result(j) is not None
+    except OSError:
         return False
-    with open(f[0], encoding="utf-8") as fh:
-        rows = list(csv.DictReader(fh))
-    return {r["devices"] for r in rows} == {"1000", "2000", "3000", "4000"} and len(rows) == 12
 
 
-def run(j, worker, a, classpath):
-    out = os.path.join(a.runs, j["stage"], j["tag"])
-    done = os.path.join(out, ".complete")
-    if os.path.exists(done) and complete(out):
-        COUNT["skipped"] += 1
-        return
-    settings, agents = os.path.join(a.work, "settings_%d" % worker), os.path.join(a.work, "agents_%d" % worker)
-    prepare(j, settings)
-    if not os.path.isdir(agents):
-        shutil.copytree(AGENTS, agents)
-    shutil.rmtree(out, ignore_errors=True)
-    os.makedirs(out)
-    logs = os.path.join(a.runs, j["stage"], "_logs")
-    os.makedirs(logs, exist_ok=True)
-    logfile = os.path.join(logs, j["tag"] + ".log")
-    cmd = ["java", "-Xmx" + a.heap, "-Dcondition=" + j["rule"], "-Ddevice.tiers.path=" + j["tiers"],
-           "-Descalation=" + j["escalation"], "-Dbudget=%s" % j["budget"], "-cp", classpath,
-           "com.github.hennas.eisim.Main", "-i", settings + "/", "-o", out, "-m", agents,
-           "--seed", str(10 + 10 * j["rep"])]
+def run(j, wid, a, cp):
+    out = os.path.join(RUNS, j["stage"], j["tag"])
+    if finished(j):
+        N["skipped"] += 1
+        return True
+    w, m = os.path.join(WORK, "s%d" % wid), os.path.join(WORK, "m%d" % wid)
+    prepare(j, w)
+    if not os.path.isdir(m):
+        shutil.copytree(os.path.join(H, "simulator", "pricing_agents"), m)
+    shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
+    log = os.path.join(RUNS, j["stage"], "_logs"); os.makedirs(log, exist_ok=True); log = os.path.join(log, j["tag"] + ".log")
+    hf = j["rule"] == "high-first"
+    cmd = ["java", "-Xmx" + a.heap] + a.java.split() + ["-Drule=" + ("load-aware" if hf else j["rule"]), "-Dqueue=" + ("high-first" if hf else "fifo"),
+           "-Ddevice.tiers.path=" + j["tiers"], "-Dbudget=%s" % j["budget"], "-Drefresh=%s" % j["refresh"], "-Dshare=%s" % j["share"],
+           "-Dlength=" + j["length"], "-cp", cp, "com.github.hennas.eisim.Main", "-i", w + "/", "-o", out, "-m", m, "--seed", str(j["seed"])]
     t = time.time()
-    with open(logfile, "w", encoding="utf-8") as fh:
-        code = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, cwd=a.project).returncode
-    if code or not complete(out):
-        COUNT["failed"] += 1
-        log("[failed] %s, see %s" % (j["tag"], logfile))
-        return
-    write(done, j["tag"])
-    COUNT["ok"] += 1
-    log("[ok] %-36s %.1f min" % (j["tag"], (time.time() - t) / 60))
+    with open(log, "w", encoding="utf-8", errors="ignore") as fh:
+        rc = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, cwd=EISIM).returncode
+    if rc or result(j) is None or "Exception" in read_loose(log):
+        print_("[FAIL] %s -> %s" % (j["tag"], log)); return False
+    for d in glob.glob(os.path.join(out, "*", "Pricelogs*")):
+        shutil.rmtree(d, ignore_errors=True)
+    write(os.path.join(out, ".complete"), j["tag"])
+    N["ok"] += 1
+    print_("[ok] %-46s %4.1f min   done %d of %d" % (j["tag"], (time.time() - t) / 60, N["ok"] + N["skipped"], a.total))
+    return True
+
+
+def read_loose(p):
+    with open(p, encoding="utf-8", errors="ignore") as f:
+        return f.read()
+
+
+def print_(s):
+    with LOCK:
+        print(s, flush=True)
+
+
+def stop_leftovers():
+    if os.name == "nt":
+        # java processes left by an interrupted start of this script
+        ps = ("Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('%s') } | "
+              "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" % WORK)
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True); time.sleep(2)
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
 
 
 def main():
+    global EISIM, RUNS, WORK
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--eisim", required=True, help="EISim folder prepared with install.py")
-    p.add_argument("--runs", default=os.path.join(ROOT, "runs"))
-    p.add_argument("--stage", nargs="*")
-    p.add_argument("--only", nargs="*", help="tags of single configurations")
-    p.add_argument("--workers", type=int, default=1)
-    p.add_argument("--heap", default="4g")
-    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--eisim", help="EISim folder prepared with install.py")
+    p.add_argument("--runs", default=RUNS)
+    p.add_argument("--workers", type=int, default=8); p.add_argument("--heap", default="3g"); p.add_argument("--java", default="-XX:+UseSerialGC")
+    p.add_argument("--only", nargs="*"); p.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
-    a.runs = os.path.abspath(a.runs)
-    a.work = os.path.join(a.runs, "_work")
-    a.project = os.path.join(os.path.abspath(a.eisim), "EISim")
-
-    jobs = [j for j in all_jobs() if (not a.stage or j["stage"] in a.stage) and (not a.only or j["tag"] in a.only)]
-    missing = sorted({j["tiers"] for j in jobs if not os.path.exists(j["tiers"])})
-    if missing:
-        raise SystemExit("missing workload files:\n" + "\n".join(missing))
+    RUNS = os.path.abspath(a.runs)
+    WORK = os.path.join(RUNS, "_work")
+    J = [j for j in jobs() if not a.only or j["tag"] in a.only]
+    miss = sorted({j["tiers"] for j in J if not os.path.exists(j["tiers"])})
+    if miss:
+        raise SystemExit("missing: " + ", ".join(miss))
+    print("%d runs, %d still to do   %s" % (len(J), sum(not finished(j) for j in J), dict(collections.Counter(j["stage"] for j in J))))
     if a.dry_run:
-        print("\n".join(j["tag"] for j in jobs))
-        print("%d configurations" % len(jobs))
+        print("\n".join(j["tag"] for j in J))
         return 0
-    cp = os.path.join(a.project, "target", "classpath.txt")
-    if not os.path.exists(cp):
-        raise SystemExit("EISim is not prepared. Run src/simulation/install.py first.")
-    classpath = os.path.join(a.project, "target", "classes") + os.pathsep + read(cp).strip()
-    shutil.rmtree(a.work, ignore_errors=True)
-
-    q = queue.Queue()
-    for j in jobs:
+    if not a.eisim:
+        raise SystemExit("--eisim is required")
+    EISIM = os.path.join(os.path.abspath(a.eisim), "EISim")
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", 47614))
+    except OSError:
+        raise SystemExit("Already running in another window. Nothing was started.")
+    stop_leftovers()
+    shutil.rmtree(WORK, ignore_errors=True)
+    cp = os.path.join(EISIM, "target", "classes") + os.pathsep + read(os.path.join(EISIM, "target", "classpath.txt")).strip()
+    a.total, q = len(J), queue.Queue()
+    for j in J:
         q.put(j)
 
-    def work(k):
+    def work(wid):
         while True:
             try:
                 j = q.get_nowait()
             except queue.Empty:
                 return
-            try:
-                run(j, k, a, classpath)
-            except Exception as e:
-                COUNT["failed"] += 1
-                log("[failed] %s %r" % (j["tag"], e))
-
-    threads = [threading.Thread(target=work, args=(k,), daemon=True) for k in range(a.workers)]
-    for t in threads:
-        t.start()
-    while any(t.is_alive() for t in threads):
+            for k in (1, 2):
+                try:
+                    if run(j, wid, a, cp):
+                        break
+                except Exception as e:
+                    print_("[FAIL] %s %r" % (j["tag"], e))
+                time.sleep(3)
+            else:
+                N["failed"] += 1
+    ts = [threading.Thread(target=work, args=(i,), daemon=True) for i in range(a.workers)]
+    t = time.time()
+    [x.start() for x in ts]
+    while any(x.is_alive() for x in ts):
         time.sleep(1)
-    print("ok %(ok)d, failed %(failed)d, skipped %(skipped)d" % COUNT)
-    return 1 if COUNT["failed"] else 0
+    print("finished in %.1f h: ok %d, failed %d, skipped %d" % ((time.time() - t) / 3600, N["ok"], N["failed"], N["skipped"]))
+    return 1 if N["failed"] else 0
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
   git clone https://github.com/hennas/EISim
   python src/simulation/install.py EISim
 
-EISim's Main.java is replaced (a copy is kept as Main.java.orig) and ten classes are
+EISim's Main.java is replaced (a copy is kept as Main.java.orig) and five classes are
 added. No other EISim file is changed. The project is then compiled with Maven.
 """
 import glob
